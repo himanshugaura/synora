@@ -1,0 +1,174 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ChannelVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum Role {
+  OWNER
+  MEMBER
+}
+
+enum SyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+}
+
+enum WebhookProvider {
+  CLERK
+  STREAM
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSING
+  PROCESSED
+  FAILED
+  DEAD_LETTER
+}
+
+model User {
+  id               String     @id @default(uuid()) @db.Uuid
+  clerkId          String     @unique
+  name             String
+  streamSyncStatus SyncStatus @default(PENDING)
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @db.Timestamptz(3)
+
+  sentInvites       WorkspaceInvite[] @relation("SentInvites")
+  receivedInvites   WorkspaceInvite[] @relation("ReceivedInvites")
+  createdWorkspaces Workspace[]
+  createdChannels   Channel[]
+  memberships       WorkspaceMember[]
+
+  @@index([streamSyncStatus, updatedAt])
+  @@map("users")
+}
+
+model Workspace {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  description String
+  createdById String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  createdBy User              @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  members   WorkspaceMember[]
+  invites   WorkspaceInvite[]
+  channels  Channel[]
+
+  @@index([createdById])
+  @@map("workspaces")
+}
+
+model WorkspaceMember {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid
+  userId      String   @db.Uuid
+  role        Role     @default(MEMBER)
+  joinedAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  fromWorkspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  user               User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  channelMemberships ChannelMember[]
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+  @@map("workspace_members")
+}
+
+model WorkspaceInvite {
+  id          String       @id @default(uuid()) @db.Uuid
+  workspaceId String       @db.Uuid
+  inviterId   String       @db.Uuid
+  recipientId String       @db.Uuid
+  role        Role         @default(MEMBER)
+  status      InviteStatus @default(PENDING)
+  createdAt   DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  inviter   User      @relation("SentInvites", fields: [inviterId], references: [id], onDelete: Restrict)
+  recipient User      @relation("ReceivedInvites", fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@index([workspaceId, status, createdAt])
+  @@index([recipientId, status, createdAt])
+  @@index([inviterId])
+  @@map("workspace_invites")
+}
+
+model Channel {
+  id          String            @id @default(uuid()) @db.Uuid
+  workspaceId String            @db.Uuid
+  name        String
+  description String?
+  visibility  ChannelVisibility @default(PUBLIC)
+  isDefault   Boolean           @default(false)
+  syncStatus  SyncStatus        @default(PENDING)
+  createdById String            @db.Uuid
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  createdBy User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  members   ChannelMember[]
+
+  @@unique([workspaceId, name])
+  @@index([createdById])
+  @@index([syncStatus, updatedAt])
+  @@map("channels")
+}
+
+model ChannelMember {
+  id                String     @id @default(uuid()) @db.Uuid
+  channelId         String     @db.Uuid
+  workspaceMemberId String     @db.Uuid
+  joinedAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
+  syncStatus        SyncStatus @default(PENDING)
+
+  channel         Channel         @relation(fields: [channelId], references: [id], onDelete: Restrict)
+  workspaceMember WorkspaceMember @relation(fields: [workspaceMemberId], references: [id], onDelete: Restrict)
+
+  @@unique([channelId, workspaceMemberId])
+  @@index([workspaceMemberId])
+  @@index([syncStatus, updatedAt])
+  @@map("channel_members")
+}
+
+model WebhookEvent {
+  id           String          @id @default(uuid()) @db.Uuid
+  provider     WebhookProvider
+  eventId      String
+  eventType    String
+  payload      Json?
+  status       WebhookStatus   @default(RECEIVED)
+  attemptCount Int             @default(0)
+  errorMessage String?
+  receivedAt   DateTime        @default(now()) @db.Timestamptz(3)
+  processedAt  DateTime?       @db.Timestamptz(3)
+  nextRetryAt  DateTime?       @db.Timestamptz(3)
+  lockedAt     DateTime?       @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+  @@index([status, nextRetryAt])
+  @@index([status, lockedAt])
+  @@map("webhook_events")
+}
