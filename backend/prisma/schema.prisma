@@ -20,6 +20,7 @@ enum InviteStatus {
 
 enum Role {
   OWNER
+  ADMIN
   MEMBER
 }
 
@@ -85,8 +86,8 @@ model WorkspaceMember {
   joinedAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 
-  fromWorkspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  user               User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  fromWorkspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user               User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   channelMemberships ChannelMember[]
 
   @@unique([workspaceId, userId])
@@ -104,9 +105,9 @@ model WorkspaceInvite {
   createdAt   DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @db.Timestamptz(3)
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  inviter   User      @relation("SentInvites", fields: [inviterId], references: [id], onDelete: Restrict)
-  recipient User      @relation("ReceivedInvites", fields: [recipientId], references: [id], onDelete: Restrict)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  inviter   User      @relation("SentInvites", fields: [inviterId], references: [id], onDelete: Cascade)
+  recipient User      @relation("ReceivedInvites", fields: [recipientId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, status, createdAt])
   @@index([recipientId, status, createdAt])
@@ -122,12 +123,12 @@ model Channel {
   visibility  ChannelVisibility @default(PUBLIC)
   isDefault   Boolean           @default(false)
   syncStatus  SyncStatus        @default(PENDING)
-  createdById String            @db.Uuid
+  createdById String?           @db.Uuid
   createdAt   DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
 
-  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
-  createdBy User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
   members   ChannelMember[]
 
   @@unique([workspaceId, name])
@@ -144,8 +145,8 @@ model ChannelMember {
   updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
   syncStatus        SyncStatus @default(PENDING)
 
-  channel         Channel         @relation(fields: [channelId], references: [id], onDelete: Restrict)
-  workspaceMember WorkspaceMember @relation(fields: [workspaceMemberId], references: [id], onDelete: Restrict)
+  channel         Channel         @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  workspaceMember WorkspaceMember @relation(fields: [workspaceMemberId], references: [id], onDelete: Cascade)
 
   @@unique([channelId, workspaceMemberId])
   @@index([workspaceMemberId])
