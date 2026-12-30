@@ -1,8 +1,9 @@
-import "express-serve-static-core";
+import "express";
 
-declare module "express-serve-static-core" {
-  interface Response {
-    userId: string
-
+declare global {
+  namespace Express {
+    interface Response {
+      userId?: string;
+    }
   }
 }
