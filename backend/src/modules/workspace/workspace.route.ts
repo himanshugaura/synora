@@ -6,6 +6,7 @@ import {
   validateParams,
   validateQuery,
 } from "../../core/middlewares/validateRequest.middleware.js";
+import channelRoutes from "../channel/channel.route.js";
 import {
   createWorkspace,
   deleteWorkspace,
@@ -56,5 +57,6 @@ router.post(
   validateParams(workspaceParamsSchema),
   leaveWorkspace,
 );
+router.use("/:workspaceId/channels", channelRoutes);
 
 export default router;
