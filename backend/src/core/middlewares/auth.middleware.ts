@@ -1,27 +1,22 @@
 import { getAuth } from "@clerk/express";
-import type {
-  Request,
-  Response,
-  NextFunction,
-} from "express";
+import type { NextFunction, Request, Response } from "express";
+import { StatusCodes } from "http-status-codes";
 
-export const authenticate = (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
-  const { userId, isAuthenticated } = getAuth(req);
+import { ensureUserSynced } from "../../modules/auth/auth.service.js";
+import ApiError from "../../shared/utils/ApiError.js";
+import CatchAsync from "../../shared/utils/CatchAsync.js";
 
-  if (!isAuthenticated || !userId) {
-    res.status(401).json({
-      success: false,
-      message: "Unauthorized",
-    });
+export const authenticate = CatchAsync(
+  async (req: Request, res: Response, next: NextFunction) => {
+    const { userId, isAuthenticated } = getAuth(req);
 
-    return;
-  }
+    if (!isAuthenticated || !userId) {
+      throw new ApiError(StatusCodes.UNAUTHORIZED, "Unauthorized");
+    }
 
-  res.userId = userId;
+    const { user } = await ensureUserSynced(userId);
+    res.user = user;
 
-  next();
-};
+    next();
+  },
+);

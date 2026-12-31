@@ -1,10 +1,8 @@
 import type { Request, Response } from "express";
 import { StatusCodes } from "http-status-codes";
 
-import ApiError from "../../shared/utils/ApiError.js";
 import sendResponse from "../../shared/utils/ApiResponse.js";
 import CatchAsync from "../../shared/utils/CatchAsync.js";
-import { ensureUserSynced } from "../auth/auth.service.js";
 import {
   addWorkspace,
   deleteWorkspaceById,
@@ -21,20 +19,11 @@ import type {
   WorkspaceScope,
 } from "./workspace.validation.js";
 
-const getAuthenticatedUser = async (res: Response) => {
-  if (!res.userId) {
-    throw new ApiError(StatusCodes.UNAUTHORIZED, "Unauthorized");
-  }
-
-  const { user } = await ensureUserSynced(res.userId);
-  return user;
-};
-
 export const createWorkspace = CatchAsync(async (req: Request, res: Response) => {
-  const user = await getAuthenticatedUser(res);
-  const input = req.body as CreateWorkspaceInput;
-
-  const workspace = await addWorkspace(input, user.id);
+  const workspace = await addWorkspace(
+    req.body as CreateWorkspaceInput,
+    res.user.id,
+  );
 
   sendResponse(res, StatusCodes.CREATED, "Workspace created successfully", {
     workspace,
@@ -42,10 +31,8 @@ export const createWorkspace = CatchAsync(async (req: Request, res: Response) =>
 });
 
 export const getWorkspaces = CatchAsync(async (req: Request, res: Response) => {
-  const user = await getAuthenticatedUser(res);
   const scope = (req.query.scope as WorkspaceScope | undefined) ?? "all";
-
-  const workspaces = await getUserWorkspaces(user.id, scope);
+  const workspaces = await getUserWorkspaces(res.user.id, scope);
 
   sendResponse(res, StatusCodes.OK, "Workspaces fetched successfully", {
     workspaces,
@@ -53,10 +40,10 @@ export const getWorkspaces = CatchAsync(async (req: Request, res: Response) => {
 });
 
 export const getWorkspaceById = CatchAsync(async (req: Request, res: Response) => {
-  const user = await getAuthenticatedUser(res);
-  const workspaceId = String(req.params.workspaceId);
-
-  const workspace = await getWorkspaceDetails(workspaceId, user.id);
+  const workspace = await getWorkspaceDetails(
+    String(req.params.workspaceId),
+    res.user.id,
+  );
 
   sendResponse(res, StatusCodes.OK, "Workspace fetched successfully", {
     workspace,
@@ -64,11 +51,11 @@ export const getWorkspaceById = CatchAsync(async (req: Request, res: Response) =
 });
 
 export const updateWorkspace = CatchAsync(async (req: Request, res: Response) => {
-  const user = await getAuthenticatedUser(res);
-  const workspaceId = String(req.params.workspaceId);
-  const input = req.body as UpdateWorkspaceInput;
-
-  const workspace = await updateWorkspaceById(workspaceId, input, user.id);
+  const workspace = await updateWorkspaceById(
+    String(req.params.workspaceId),
+    req.body as UpdateWorkspaceInput,
+    res.user.id,
+  );
 
   sendResponse(res, StatusCodes.OK, "Workspace updated successfully", {
     workspace,
@@ -76,10 +63,10 @@ export const updateWorkspace = CatchAsync(async (req: Request, res: Response) =>
 });
 
 export const deleteWorkspace = CatchAsync(async (req: Request, res: Response) => {
-  const user = await getAuthenticatedUser(res);
-  const workspaceId = String(req.params.workspaceId);
-
-  const result = await deleteWorkspaceById(workspaceId, user.id);
+  const result = await deleteWorkspaceById(
+    String(req.params.workspaceId),
+    res.user.id,
+  );
 
   sendResponse(res, StatusCodes.OK, "Workspace deleted successfully", {
     workspaceId: result.id,
@@ -87,13 +74,10 @@ export const deleteWorkspace = CatchAsync(async (req: Request, res: Response) =>
 });
 
 export const transferOwnership = CatchAsync(async (req: Request, res: Response) => {
-  const user = await getAuthenticatedUser(res);
-  const workspaceId = String(req.params.workspaceId);
   const { newOwnerId, previousOwnerAction } = req.body as TransferOwnershipInput;
-
   const result = await transferWorkspaceOwnership(
-    workspaceId,
-    user.id,
+    String(req.params.workspaceId),
+    res.user.id,
     newOwnerId,
     previousOwnerAction,
   );
@@ -107,10 +91,10 @@ export const transferOwnership = CatchAsync(async (req: Request, res: Response) 
 });
 
 export const leaveWorkspace = CatchAsync(async (req: Request, res: Response) => {
-  const user = await getAuthenticatedUser(res);
-  const workspaceId = String(req.params.workspaceId);
-
-  const result = await leaveWorkspaceById(workspaceId, user.id);
+  const result = await leaveWorkspaceById(
+    String(req.params.workspaceId),
+    res.user.id,
+  );
 
   sendResponse(res, StatusCodes.OK, "Left workspace successfully", {
     workspaceId: result.workspaceId,

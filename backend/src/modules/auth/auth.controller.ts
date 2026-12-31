@@ -7,7 +7,6 @@ import ApiError from "../../shared/utils/ApiError.js";
 import sendResponse from "../../shared/utils/ApiResponse.js";
 import CatchAsync from "../../shared/utils/CatchAsync.js";
 import {
-  ensureUserSynced,
   processClerkWebhookEvent,
   syncUserFromClerk,
 } from "./auth.service.js";
@@ -48,24 +47,13 @@ export const handleClerkWebhook = CatchAsync(
 );
 
 export const getMe = CatchAsync(async (_req: Request, res: Response) => {
-  if (!res.userId) {
-    throw new ApiError(StatusCodes.UNAUTHORIZED, "Unauthorized");
-  }
-
-  const { user, synced } = await ensureUserSynced(res.userId);
-
   sendResponse(res, StatusCodes.OK, "User fetched successfully", {
-    user,
-    synced,
+    user: res.user,
   });
 });
 
 export const syncMe = CatchAsync(async (_req: Request, res: Response) => {
-  if (!res.userId) {
-    throw new ApiError(StatusCodes.UNAUTHORIZED, "Unauthorized");
-  }
-
-  const user = await syncUserFromClerk(res.userId);
+  const user = await syncUserFromClerk(res.user.clerkId);
 
   sendResponse(res, StatusCodes.OK, "User synced successfully", {
     user,
