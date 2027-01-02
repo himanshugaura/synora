@@ -17,6 +17,9 @@ importers:
       '@prisma/client':
         specifier: ^7.10.1
         version: 7.10.1(prisma@7.10.1(@types/node@24.19.5)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3))(typescript@5.9.3)
+      '@stream-io/node-sdk':
+        specifier: ^0.9.12
+        version: 0.9.12
       bcryptjs:
         specifier: ^3.0.2
         version: 3.0.3
@@ -648,6 +651,15 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@stream-io/node-sdk@0.9.12':
+    resolution: {integrity: sha512-yPQwZUMn8IBQ8et+E3r6KHE7t1MPDgG79VP1VMcToLbDjd7FPg8litt6oOQZ52VqLWzPOI2DoNWV4YfgS3SyKQ==}
+    engines: {node: '>=22.12.0'}
+    peerDependencies:
+      '@stream-io/openai-realtime-api': ~0.1.3 || ~0.2.0 || ~0.3.0 || ~0.4.0
+    peerDependenciesMeta:
+      '@stream-io/openai-realtime-api':
+        optional: true
 
   '@tanstack/query-core@5.109.0':
     resolution: {integrity: sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg==}
@@ -2878,6 +2890,11 @@ snapshots:
       text-hex: 1.0.0
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@stream-io/node-sdk@0.9.12':
+    dependencies:
+      '@types/jsonwebtoken': 9.0.10
+      jsonwebtoken: 9.0.3
 
   '@tanstack/query-core@5.109.0': {}
 
