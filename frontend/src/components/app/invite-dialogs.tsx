@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Badge } from "@/components/reui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,8 +42,19 @@ export function InviteMemberDialog({
   myRole,
 }: InviteMemberDialogProps) {
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [role, setRole] = useState<"ADMIN" | "MEMBER">("MEMBER");
-  const { data: users = [], isFetching } = useSearchUsers(search);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const {
+    data: users = [],
+    isFetching,
+    error: searchError,
+  } = useSearchUsers(debouncedSearch);
   const sendInvite = useSendInvite(workspaceId);
 
   const handleInvite = (recipientId: string) => {
@@ -52,6 +63,7 @@ export function InviteMemberDialog({
       {
         onSuccess: () => {
           setSearch("");
+          setDebouncedSearch("");
           onOpenChange(false);
         },
       },
@@ -71,7 +83,7 @@ export function InviteMemberDialog({
               id="invite-search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Name"
+              placeholder="Name or email"
             />
           </div>
           {myRole === "OWNER" ? (
@@ -94,15 +106,26 @@ export function InviteMemberDialog({
           <div className="max-h-56 space-y-1 overflow-y-auto">
             {isFetching ? (
               <p className="py-2 text-xs text-muted-foreground">Searching...</p>
-            ) : search.trim() && users.length === 0 ? (
+            ) : searchError ? (
+              <p className="py-2 text-xs text-destructive">
+                {searchError.message}
+              </p>
+            ) : debouncedSearch && users.length === 0 ? (
               <p className="py-2 text-xs text-muted-foreground">No users found</p>
             ) : (
               users.map((user) => (
                 <div
                   key={user.id}
-                  className="flex items-center justify-between rounded-md border border-border/60 px-3 py-2"
+                  className="flex items-center justify-between gap-2 rounded-md border border-border/60 px-3 py-2"
                 >
-                  <span className="truncate text-sm">{user.name}</span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm">{user.name}</p>
+                    {user.email ? (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {user.email}
+                      </p>
+                    ) : null}
+                  </div>
                   <Button
                     size="xs"
                     disabled={sendInvite.isPending}

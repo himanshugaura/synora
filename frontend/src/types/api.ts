@@ -7,6 +7,7 @@ export type PreviousOwnerAction = "ADMIN" | "MEMBER" | "LEAVE";
 export interface UserSummary {
   id: string;
   name: string;
+  email?: string | null;
 }
 
 export interface User extends UserSummary {
