@@ -8,7 +8,13 @@ import type { SearchUsersQuery } from "./user.validation.js";
 
 export const listUsers = CatchAsync(async (req: Request, res: Response) => {
   const { search, limit } = req.query as unknown as SearchUsersQuery;
-  const users = await searchUsers(search, limit ?? 20, res.user.id);
+  const parsedLimit = Number(limit);
+  const safeLimit =
+    Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(Math.floor(parsedLimit), 50)
+      : 20;
+
+  const users = await searchUsers(search, safeLimit, res.user.id);
 
   sendResponse(res, StatusCodes.OK, "Users fetched successfully", {
     users,

@@ -7,7 +7,12 @@ const validatePart = (part: "body" | "params" | "query", input: ZodTypeAny) => {
       const parsed = await input.parseAsync(req[part]);
 
       if (part === "query") {
-        Object.assign(req.query, parsed as Request["query"]);
+        Object.defineProperty(req, "query", {
+          value: parsed,
+          writable: true,
+          configurable: true,
+          enumerable: true,
+        });
       } else if (part === "params") {
         req.params = parsed as Request["params"];
       } else {
