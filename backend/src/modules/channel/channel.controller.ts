@@ -12,6 +12,7 @@ import {
   joinChannelById,
   leaveChannelById,
   removeChannelMember,
+  resyncChannelToStream,
   updateChannelById,
 } from "./channel.service.js";
 import type {
@@ -141,5 +142,17 @@ export const leaveChannel = CatchAsync(async (req: Request, res: Response) => {
 
   sendResponse(res, StatusCodes.OK, "Left channel successfully", {
     channelId: result.channelId,
+  });
+});
+
+export const syncChannel = CatchAsync(async (req: Request, res: Response) => {
+  const result = await resyncChannelToStream(
+    String(req.params.workspaceId),
+    String(req.params.channelId),
+    res.user.id,
+  );
+
+  sendResponse(res, StatusCodes.OK, "Channel synced to Stream successfully", {
+    ...result,
   });
 });

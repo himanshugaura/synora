@@ -3,6 +3,10 @@ import { StatusCodes } from "http-status-codes";
 import { prisma } from "../../core/config/db.js";
 import { Role } from "../../generated/prisma/client.js";
 import ApiError from "../../shared/utils/ApiError.js";
+import {
+  deleteStreamChannel,
+  removeStreamChannelMembers,
+} from "../stream/stream.service.js";
 import type {
   CreateWorkspaceInput,
   PreviousOwnerAction,
@@ -282,6 +286,9 @@ export const deleteWorkspaceById = async (
         where: { userId },
         select: { role: true },
       },
+      channels: {
+        select: { id: true },
+      },
     },
   });
 
@@ -300,9 +307,15 @@ export const deleteWorkspaceById = async (
     );
   }
 
+  const channelIds = workspace.channels.map((channel) => channel.id);
+
   await prisma.workspace.delete({
     where: { id: workspaceId },
   });
+
+  await Promise.allSettled(
+    channelIds.map((channelId) => deleteStreamChannel(channelId)),
+  );
 
   return { id: workspaceId };
 };
@@ -320,7 +333,7 @@ export const transferWorkspaceOwnership = async (
     );
   }
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const workspace = await tx.workspace.findUnique({
       where: { id: workspaceId },
     });
@@ -334,6 +347,11 @@ export const transferWorkspaceOwnership = async (
         workspaceId_userId: {
           workspaceId,
           userId: currentOwnerId,
+        },
+      },
+      include: {
+        channelMemberships: {
+          select: { channelId: true },
         },
       },
     });
@@ -407,9 +425,13 @@ export const transferWorkspaceOwnership = async (
     });
 
     let previousOwnerRole: Role | null = null;
+    let removedChannelIds: string[] = [];
 
     if (previousOwnerAction === "LEAVE") {
       if (currentOwnerMembership) {
+        removedChannelIds = currentOwnerMembership.channelMemberships.map(
+          (cm) => cm.channelId,
+        );
         await tx.workspaceMember.delete({
           where: { id: currentOwnerMembership.id },
         });
@@ -441,8 +463,24 @@ export const transferWorkspaceOwnership = async (
       newOwnerId,
       previousOwnerAction,
       previousOwnerRole,
+      removedChannelIds,
     };
   });
+
+  if (result.removedChannelIds.length > 0) {
+    await Promise.allSettled(
+      result.removedChannelIds.map((channelId) =>
+        removeStreamChannelMembers(channelId, [currentOwnerId]),
+      ),
+    );
+  }
+
+  return {
+    workspace: result.workspace,
+    newOwnerId: result.newOwnerId,
+    previousOwnerAction: result.previousOwnerAction,
+    previousOwnerRole: result.previousOwnerRole,
+  };
 };
 
 export const leaveWorkspaceById = async (
@@ -468,6 +506,11 @@ export const leaveWorkspaceById = async (
         userId,
       },
     },
+    include: {
+      channelMemberships: {
+        select: { channelId: true },
+      },
+    },
   });
 
   const isOwner =
@@ -487,9 +530,17 @@ export const leaveWorkspaceById = async (
     );
   }
 
+  const channelIds = membership.channelMemberships.map((cm) => cm.channelId);
+
   await prisma.workspaceMember.delete({
     where: { id: membership.id },
   });
+
+  await Promise.allSettled(
+    channelIds.map((channelId) =>
+      removeStreamChannelMembers(channelId, [userId]),
+    ),
+  );
 
   return { workspaceId };
 };

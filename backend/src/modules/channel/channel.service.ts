@@ -8,6 +8,12 @@ import {
   SyncStatus,
 } from "../../generated/prisma/client.js";
 import ApiError from "../../shared/utils/ApiError.js";
+import {
+  addStreamChannelMembers,
+  deleteStreamChannel,
+  removeStreamChannelMembers,
+  syncStreamChannel,
+} from "../stream/stream.service.js";
 import type {
   CreateChannelInput,
   UpdateChannelInput,
@@ -107,7 +113,7 @@ export const addChannel = async (
   }
 
   try {
-    return await prisma.$transaction(async (tx) => {
+    const createdChannel = await prisma.$transaction(async (tx) => {
       const channel = await tx.channel.create({
         data: {
           workspaceId,
@@ -165,6 +171,13 @@ export const addChannel = async (
         },
       };
     });
+
+    const synced = await syncStreamChannel(createdChannel.id);
+
+    return {
+      ...createdChannel,
+      syncStatus: synced ? SyncStatus.SYNCED : SyncStatus.FAILED,
+    };
   } catch (error) {
     if (isPrismaErrorCode(error, "P2002")) {
       throw new ApiError(
@@ -349,65 +362,70 @@ export const updateChannelById = async (
     input.isDefault === true && !channel.isDefault;
 
   try {
-    if (!shouldBackfillDefaultMembers) {
-      return await prisma.channel.update({
-        where: { id: channel.id },
-        data,
-        include: {
-          createdBy: {
-            select: {
-              id: true,
-              name: true,
+    const updatedChannel = !shouldBackfillDefaultMembers
+      ? await prisma.channel.update({
+          where: { id: channel.id },
+          data,
+          include: {
+            createdBy: {
+              select: {
+                id: true,
+                name: true,
+              },
+            },
+            _count: {
+              select: {
+                members: true,
+              },
             },
           },
-          _count: {
-            select: {
-              members: true,
+        })
+      : await prisma.$transaction(async (tx) => {
+          await tx.channel.update({
+            where: { id: channel.id },
+            data,
+          });
+
+          const workspaceMembers = await tx.workspaceMember.findMany({
+            where: { workspaceId },
+            select: { id: true },
+          });
+
+          if (workspaceMembers.length > 0) {
+            await tx.channelMember.createMany({
+              data: workspaceMembers.map((member) => ({
+                channelId: channel.id,
+                workspaceMemberId: member.id,
+                syncStatus: SyncStatus.PENDING,
+              })),
+              skipDuplicates: true,
+            });
+          }
+
+          return tx.channel.findUniqueOrThrow({
+            where: { id: channel.id },
+            include: {
+              createdBy: {
+                select: {
+                  id: true,
+                  name: true,
+                },
+              },
+              _count: {
+                select: {
+                  members: true,
+                },
+              },
             },
-          },
-        },
-      });
-    }
-
-    return await prisma.$transaction(async (tx) => {
-      await tx.channel.update({
-        where: { id: channel.id },
-        data,
-      });
-
-      const workspaceMembers = await tx.workspaceMember.findMany({
-        where: { workspaceId },
-        select: { id: true },
-      });
-
-      if (workspaceMembers.length > 0) {
-        await tx.channelMember.createMany({
-          data: workspaceMembers.map((member) => ({
-            channelId: channel.id,
-            workspaceMemberId: member.id,
-            syncStatus: SyncStatus.PENDING,
-          })),
-          skipDuplicates: true,
+          });
         });
-      }
 
-      return tx.channel.findUniqueOrThrow({
-        where: { id: channel.id },
-        include: {
-          createdBy: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-          _count: {
-            select: {
-              members: true,
-            },
-          },
-        },
-      });
-    });
+    const synced = await syncStreamChannel(updatedChannel.id);
+
+    return {
+      ...updatedChannel,
+      syncStatus: synced ? SyncStatus.SYNCED : SyncStatus.FAILED,
+    };
   } catch (error) {
     if (isPrismaErrorCode(error, "P2002")) {
       throw new ApiError(
@@ -439,6 +457,8 @@ export const deleteChannelById = async (
     where: { id: channel.id },
   });
 
+  await deleteStreamChannel(channel.id);
+
   return { id: channel.id };
 };
 
@@ -456,7 +476,7 @@ export const addChannelMember = async (
       id: workspaceMemberId,
       workspaceId,
     },
-    select: { id: true },
+    select: { id: true, userId: true },
   });
 
   if (!targetMember) {
@@ -467,7 +487,7 @@ export const addChannelMember = async (
   }
 
   try {
-    return await prisma.channelMember.create({
+    const channelMember = await prisma.channelMember.create({
       data: {
         channelId,
         workspaceMemberId: targetMember.id,
@@ -488,6 +508,15 @@ export const addChannelMember = async (
         },
       },
     });
+
+    const synced = await addStreamChannelMembers(channelId, [
+      targetMember.userId,
+    ]);
+
+    return {
+      ...channelMember,
+      syncStatus: synced ? SyncStatus.SYNCED : SyncStatus.FAILED,
+    };
   } catch (error) {
     if (isPrismaErrorCode(error, "P2002")) {
       throw new ApiError(
@@ -523,7 +552,12 @@ export const removeChannelMember = async (
         workspaceMemberId,
       },
     },
-    select: { id: true },
+    select: {
+      id: true,
+      workspaceMember: {
+        select: { userId: true },
+      },
+    },
   });
 
   if (!existingMember) {
@@ -536,6 +570,10 @@ export const removeChannelMember = async (
   await prisma.channelMember.delete({
     where: { id: existingMember.id },
   });
+
+  await removeStreamChannelMembers(channelId, [
+    existingMember.workspaceMember.userId,
+  ]);
 
   return { channelId, workspaceMemberId };
 };
@@ -564,13 +602,20 @@ export const joinChannelById = async (
   }
 
   try {
-    return await prisma.channelMember.create({
+    const channelMember = await prisma.channelMember.create({
       data: {
         channelId,
         workspaceMemberId: membership.id,
         syncStatus: SyncStatus.PENDING,
       },
     });
+
+    const synced = await addStreamChannelMembers(channelId, [userId]);
+
+    return {
+      ...channelMember,
+      syncStatus: synced ? SyncStatus.SYNCED : SyncStatus.FAILED,
+    };
   } catch (error) {
     if (isPrismaErrorCode(error, "P2002")) {
       throw new ApiError(
@@ -627,5 +672,27 @@ export const leaveChannelById = async (
     where: { id: existingMember.id },
   });
 
+  await removeStreamChannelMembers(channelId, [userId]);
+
   return { channelId };
+};
+
+export const resyncChannelToStream = async (
+  workspaceId: string,
+  channelId: string,
+  userId: string,
+) => {
+  await requireWorkspaceAdmin(workspaceId, userId);
+  await getChannelInWorkspace(workspaceId, channelId);
+
+  const synced = await syncStreamChannel(channelId);
+
+  if (!synced) {
+    throw new ApiError(
+      StatusCodes.BAD_GATEWAY,
+      "Failed to sync channel to Stream Chat",
+    );
+  }
+
+  return { channelId, syncStatus: SyncStatus.SYNCED };
 };

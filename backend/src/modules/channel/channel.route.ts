@@ -14,6 +14,7 @@ import {
   joinChannel,
   leaveChannel,
   removeMemberFromChannel,
+  syncChannel,
   updateChannel,
 } from "./channel.controller.js";
 import {
@@ -76,6 +77,11 @@ router.post(
   "/:channelId/leave",
   validateParams(channelParamsSchema),
   leaveChannel,
+);
+router.post(
+  "/:channelId/sync",
+  validateParams(channelParamsSchema),
+  syncChannel,
 );
 
 export default router;

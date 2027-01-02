@@ -12,6 +12,7 @@ import {
   type User,
 } from "../../generated/prisma/client.js";
 import ApiError from "../../shared/utils/ApiError.js";
+import { deleteStreamUser, syncStreamUser } from "../stream/stream.service.js";
 
 const WEBHOOK_LOCK_TIMEOUT_MS = 2 * 60 * 1000;
 const MAX_WEBHOOK_ATTEMPTS = 5;
@@ -127,29 +128,34 @@ const upsertClerkUser = async (clerkId: string, name: string): Promise<User> => 
     });
 
     if (created.name === name) {
+      await syncStreamUser({ id: created.id, name: created.name });
       return created;
     }
 
-    return prisma.user.update({
+    const updated = await prisma.user.update({
       where: { clerkId },
       data: {
         name,
         streamSyncStatus: SyncStatus.PENDING,
       },
     });
+    await syncStreamUser({ id: updated.id, name: updated.name });
+    return updated;
   }
 
   if (existing.name === name) {
     return existing;
   }
 
-  return prisma.user.update({
+  const updated = await prisma.user.update({
     where: { clerkId },
     data: {
       name,
       streamSyncStatus: SyncStatus.PENDING,
     },
-  });       
+  });
+  await syncStreamUser({ id: updated.id, name: updated.name });
+  return updated;
 };
 
 const deleteClerkUser = async (clerkId: string): Promise<void> => {
@@ -162,6 +168,7 @@ const deleteClerkUser = async (clerkId: string): Promise<void> => {
 
   try {
     await prisma.user.delete({ where: { clerkId } });
+    await deleteStreamUser(existing.id);
   } catch (error) {
     if (isPrismaErrorCode(error, "P2025")) {
       return;
@@ -176,6 +183,7 @@ const deleteClerkUser = async (clerkId: string): Promise<void> => {
           streamSyncStatus: SyncStatus.PENDING,
         },
       });
+      await syncStreamUser({ id: existing.id, name: "Deleted User" });
       logger.warn("Clerk user has dependent records; anonymized instead of deleting", {
         userId: existing.id,
         clerkId,
@@ -381,6 +389,8 @@ export const ensureUserSynced = async (clerkId: string): Promise<LazySyncResult>
     },
     update: {},
   });
+
+  await syncStreamUser({ id: user.id, name: user.name });
 
   logger.info("Lazy-synced Clerk user into database", {
     userId: user.id,
