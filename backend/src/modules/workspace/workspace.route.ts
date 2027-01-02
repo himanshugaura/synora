@@ -7,6 +7,8 @@ import {
   validateQuery,
 } from "../../core/middlewares/validateRequest.middleware.js";
 import channelRoutes from "../channel/channel.route.js";
+import { workspaceInviteRouter } from "../invite/invite.route.js";
+import memberRoutes from "../member/member.route.js";
 import {
   createWorkspace,
   deleteWorkspace,
@@ -58,5 +60,7 @@ router.post(
   leaveWorkspace,
 );
 router.use("/:workspaceId/channels", channelRoutes);
+router.use("/:workspaceId/members", memberRoutes);
+router.use("/:workspaceId/invites", workspaceInviteRouter);
 
 export default router;
