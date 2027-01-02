@@ -1,0 +1,3 @@
+allowBuilds:
+  '@clerk/shared': false
+  stream-chat: false
